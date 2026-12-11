@@ -48,7 +48,7 @@ export const ACTS = [
     name: 'Explosión Planetaria',
     shortName: 'Explosión',
     icon: '💥',
-    subtitle: 'Desata el poder solar y hace estallar la Tierra',
+    subtitle: 'Lanza la bola de fuego contra la Tierra y hace estallar el planeta',
     start: 0.68,
     end: 0.90,
   },
@@ -113,42 +113,54 @@ function createKeyedCurve(keyframes) {
 }
 
 export function createSequenceController() {
-  // Precompute 3D city surface positions (on Earth) and flyby positions (low orbit)
+  // Precompute 3D city surface positions (on Earth) and flyby positions (low altitude)
   const citySurfacePositions = CITY_DIRS.map((d) => d.clone().multiplyScalar(EARTH_RADIUS));
   const cityFlybyPositions = CITY_DIRS.map((d, idx) =>
-    d.clone().multiplyScalar(idx === 1 ? 22.5 : 22.2)
+    d.clone().multiplyScalar(idx === 1 ? 21.8 : 21.4)
   );
-  const cityActTimes = [0.21, 0.29, 0.37, 0.44];
+  const cityActTimes = [0.22, 0.29, 0.37, 0.44];
+
+  // Local sea-level tangent basis at EMERGE_POS for true ocean-horizon framing in Act 1
+  const seaUp = EMERGE_DIR.clone();
+  const seaEast = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), seaUp).normalize();
+  const seaNorth = new THREE.Vector3().crossVectors(seaUp, seaEast).normalize();
+
+  function seaPoint(eastOff, northOff, altAboveSea) {
+    return EMERGE_POS.clone()
+      .addScaledVector(seaEast, eastOff)
+      .addScaledVector(seaNorth, northOff)
+      .addScaledVector(seaUp, altAboveSea);
+  }
 
   // =========================================================================
   // 1. Dragon Flight Path (28 waypoints spanning u in [-0.08, 1.05])
   // =========================================================================
   const dragonWaypoints = [
-    // Submerged beneath ocean prior to breach
-    { u: -0.08, p: EMERGE_DIR.clone().multiplyScalar(6.5) },
-    { u: -0.04, p: EMERGE_DIR.clone().multiplyScalar(11.2) },
-    { u: 0.00, p: EMERGE_DIR.clone().multiplyScalar(15.4) },
-    // Act 1: Ocean Emergence (0.00..0.20)
-    { u: 0.04, p: EMERGE_DIR.clone().multiplyScalar(18.2) },
-    { u: 0.08, p: new THREE.Vector3(5.8, 16.4, 14.8) },
-    { u: 0.13, p: new THREE.Vector3(8.6, 19.0, 15.6) },
-    { u: 0.18, p: new THREE.Vector3(11.8, 16.2, 14.6) },
-    // Act 2: Low-Orbit Flyby past all 4 Cities (0.20..0.45)
-    { u: 0.21, p: cityFlybyPositions[0].clone() },
-    { u: 0.25, p: new THREE.Vector3(21.0, 7.8, 2.2) },
+    // Born deep inside Earth's ocean prior to breach
+    { u: -0.08, p: EMERGE_DIR.clone().multiplyScalar(7.0) },
+    { u: -0.04, p: EMERGE_DIR.clone().multiplyScalar(11.8) },
+    { u: 0.00, p: EMERGE_DIR.clone().multiplyScalar(15.6) },
+    // Act 1: Dramatic vertical breach straight out of the ocean waves (0.00..0.20)
+    { u: 0.04, p: seaPoint(0.0, 0.0, 0.9) },
+    { u: 0.09, p: seaPoint(0.6, 0.4, 4.4) },
+    { u: 0.14, p: seaPoint(2.6, 1.2, 6.2) },
+    { u: 0.18, p: seaPoint(5.4, 1.8, 5.2) },
+    // Act 2: Low-Altitude World Tour looking down at 3D Cities (0.20..0.45)
+    { u: 0.22, p: cityFlybyPositions[0].clone() },
+    { u: 0.26, p: new THREE.Vector3(20.6, 7.6, 2.2) },
     { u: 0.29, p: cityFlybyPositions[1].clone() },
-    { u: 0.33, p: new THREE.Vector3(4.2, 17.4, -14.2) },
+    { u: 0.33, p: new THREE.Vector3(4.0, 16.8, -13.8) },
     { u: 0.37, p: cityFlybyPositions[2].clone() },
-    { u: 0.41, p: new THREE.Vector3(-16.8, 4.6, 15.0) },
+    { u: 0.41, p: new THREE.Vector3(-16.2, 4.4, 14.6) },
     { u: 0.44, p: cityFlybyPositions[3].clone() },
-    // Act 3: High-Orbit Spiral & Fireball Absorption (0.45..0.68)
+    // Act 3: Ascend into Deep Space & Swallow the Solar Fireball (0.45..0.68)
     { u: 0.48, p: new THREE.Vector3(-18.5, 12.2, 18.5) },
     { u: 0.52, p: new THREE.Vector3(-12.5, 26.8, 19.6) },
     { u: 0.56, p: new THREE.Vector3(-6.8, 33.4, 19.6) },
     { u: 0.60, p: new THREE.Vector3(-4.6, 34.4, 22.4) },
     { u: 0.64, p: new THREE.Vector3(-2.0, 32.6, 24.8) },
     { u: 0.67, p: new THREE.Vector3(1.8, 30.2, 26.0) },
-    // Act 4: Solar Beam Discharge at (4, 28, 26) & Planetary Explosion (0.68..0.90)
+    // Act 4: Launch the Fireball at Earth & Planetary Explosion (0.68..0.90)
     { u: 0.70, p: new THREE.Vector3(4.0, 28.0, 26.0) },
     { u: 0.74, p: new THREE.Vector3(4.8, 27.2, 26.8) },
     { u: 0.78, p: new THREE.Vector3(14.5, 25.0, 29.2) },
@@ -163,23 +175,24 @@ export function createSequenceController() {
   const dragonPath = createKeyedCurve(dragonWaypoints);
 
   // =========================================================================
-  // 2. Director Camera Position & Target Curves (silky cinematic framing)
+  // 2. Director Camera Position & Target Curves
+  //    Act 1 sits RIGHT ABOVE THE 3D OCEAN WAVES so the sea fills the frame!
   // =========================================================================
   const camPosCurve = createKeyedCurve([
-    // Act 1: Close dramatic ocean reveal
-    { u: 0.00, p: new THREE.Vector3(13.5, 20.5, 24.5) },
-    { u: 0.08, p: new THREE.Vector3(17.0, 23.5, 26.5) },
-    { u: 0.17, p: new THREE.Vector3(23.5, 23.0, 25.5) },
-    // Act 2: Sweeping low-orbit city flyby
-    { u: 0.22, p: new THREE.Vector3(27.5, 19.0, 22.0) },
-    { u: 0.29, p: new THREE.Vector3(35.0, 13.0, -17.0) },
-    { u: 0.36, p: new THREE.Vector3(-12.0, 28.0, 24.0) },
-    { u: 0.44, p: new THREE.Vector3(-31.0, 6.0, 29.0) },
-    // Act 3: Dramatic side / over-the-shoulder fireball inhalation
+    // Act 1: Sea-level cinematic ocean horizon shot (altitude 1.3..3.4 over waves!)
+    { u: 0.00, p: seaPoint(5.2, -5.8, 1.35) },
+    { u: 0.08, p: seaPoint(6.8, -5.2, 2.25) },
+    { u: 0.15, p: seaPoint(9.2, -4.2, 3.6) },
+    // Act 2: Low-altitude chase flying closely over Earth's glowing 3D cities
+    { u: 0.22, p: new THREE.Vector3(19.2, 13.8, 16.4) },
+    { u: 0.29, p: new THREE.Vector3(27.5, 9.2, -14.2) },
+    { u: 0.37, p: new THREE.Vector3(-14.2, 20.4, 18.5) },
+    { u: 0.44, p: new THREE.Vector3(-24.5, 2.5, 21.8) },
+    // Act 3: Climbing into space — dramatic side framing of fireball inhalation
     { u: 0.50, p: new THREE.Vector3(-24.0, 32.0, 34.0) },
     { u: 0.58, p: new THREE.Vector3(-14.0, 38.5, 37.5) },
     { u: 0.65, p: new THREE.Vector3(14.0, 39.5, 38.5) },
-    // Act 4: Wide epic framing of Solar Beam + Planetary Explosion
+    // Act 4: Wide epic framing of Fireball Launch + Impact + Planetary Explosion
     { u: 0.70, p: new THREE.Vector3(26.0, 34.0, 48.0) },
     { u: 0.76, p: new THREE.Vector3(32.0, 30.0, 54.0) },
     { u: 0.84, p: new THREE.Vector3(46.0, 26.0, 56.0) },
@@ -189,20 +202,20 @@ export function createSequenceController() {
   ]);
 
   const camTargetCurve = createKeyedCurve([
-    // Act 1: Locked onto breach point & rising dragon
-    { u: 0.00, p: EMERGE_POS.clone() },
-    { u: 0.08, p: new THREE.Vector3(5.8, 15.8, 14.0) },
-    { u: 0.17, p: new THREE.Vector3(10.5, 14.5, 13.0) },
-    // Act 2: Framing dragon + illuminated cities on Earth
-    { u: 0.22, p: new THREE.Vector3(11.5, 10.5, 10.5) },
-    { u: 0.29, p: new THREE.Vector3(15.5, 3.8, -9.5) },
-    { u: 0.36, p: new THREE.Vector3(-9.0, 11.5, 10.0) },
-    { u: 0.44, p: new THREE.Vector3(-13.5, -2.5, 12.0) },
+    // Act 1: Looking slightly upward across the ocean waves at the rising dragon
+    { u: 0.00, p: seaPoint(0.0, 0.0, 1.4) },
+    { u: 0.08, p: seaPoint(0.6, 0.4, 3.6) },
+    { u: 0.15, p: seaPoint(2.8, 1.0, 4.6) },
+    // Act 2: Framing dragon + illuminated 3D skyscrapers on Earth's horizon
+    { u: 0.22, p: new THREE.Vector3(11.6, 10.2, 10.6) },
+    { u: 0.29, p: new THREE.Vector3(16.2, 3.6, -9.6) },
+    { u: 0.37, p: new THREE.Vector3(-10.2, 11.0, 10.8) },
+    { u: 0.44, p: new THREE.Vector3(-14.0, -3.2, 12.0) },
     // Act 3: Midpoint between dragon jaws and solar fireball
     { u: 0.50, p: new THREE.Vector3(-6.0, 27.5, 18.5) },
     { u: 0.58, p: new THREE.Vector3(-2.5, 33.2, 19.5) },
     { u: 0.65, p: new THREE.Vector3(-0.5, 31.8, 22.0) },
-    // Act 4: Framing both dragon & Earth (beam + explosion center)
+    // Act 4: Framing dragon launching fireball into Earth + explosion center
     { u: 0.70, p: new THREE.Vector3(2.0, 14.0, 12.0) },
     { u: 0.76, p: new THREE.Vector3(1.5, 6.0, 4.0) },
     { u: 0.84, p: new THREE.Vector3(6.0, 5.0, 2.0) },
@@ -215,6 +228,7 @@ export function createSequenceController() {
   // 3. Reused State Object & Scratch Vectors (Zero per-frame allocations!)
   // =========================================================================
   const _origin = new THREE.Vector3(0, 0, 0);
+  const _worldUp = new THREE.Vector3(0, 1, 0);
   const _headPos = new THREE.Vector3();
   const _lookTargetVec = new THREE.Vector3();
   const _lightColorStart = new THREE.Color();
@@ -258,6 +272,7 @@ export function createSequenceController() {
     camera: {
       position: new THREE.Vector3(),
       target: new THREE.Vector3(),
+      up: seaUp.clone(),
       shake: 0,
     },
   };
@@ -350,9 +365,13 @@ export function createSequenceController() {
       smoothstep(0.02, 0.06, t) * (1.0 - smoothstep(0.11, 0.20, t));
 
     // --- Fireball State ---
-    const fbVisible = t >= 0.44 && t <= 0.675;
-    state.fireball.visible = fbVisible;
-    if (fbVisible) {
+    // Act 3 (0.44..0.675): Fireball appears in space & gets swallowed into dragon's mouth
+    // Act 4 (0.685..0.762): Dragon LAUNCHES the supercharged fireball straight into Earth!
+    const fbInhale = t >= 0.44 && t <= 0.675;
+    const fbLaunch = t >= 0.685 && t <= 0.762;
+    state.fireball.visible = fbInhale || fbLaunch;
+
+    if (fbInhale) {
       if (t <= 0.53) {
         const grow = smoothstep(0.44, 0.52, t);
         state.fireball.position.copy(FIREBALL_ORIGIN);
@@ -371,6 +390,19 @@ export function createSequenceController() {
         state.fireball.intensity = lerp(1.25, 1.6, smoothstep(0.53, 0.62, t)) * (1.0 - smoothstep(0.64, 0.675, t));
         state.fireball.stretchToMouth = smoothstep(0.53, 0.65, t);
       }
+    } else if (fbLaunch) {
+      // Launched solar projectile hurtling from dragon's open jaws into Earth's core!
+      const flight = smoothstep(0.685, 0.76, t);
+      const flightAccel = flight * (0.45 + 0.55 * flight);
+      state.fireball.position.lerpVectors(
+        state.effects.mouthPos,
+        _origin,
+        flightAccel
+      );
+      const growOut = smoothstep(0.685, 0.705, t);
+      state.fireball.scale = lerp(0.8, 4.6, growOut) * lerp(1.0, 1.45, flight);
+      state.fireball.intensity = lerp(1.4, 2.3, flight);
+      state.fireball.stretchToMouth = 0;
     } else {
       state.fireball.position.copy(FIREBALL_ORIGIN);
       state.fireball.scale = 0;
@@ -381,12 +413,12 @@ export function createSequenceController() {
     // --- Effects State ---
     state.effects.emergePosition.copy(EMERGE_POS);
     state.effects.waterSpray =
-      smoothstep(0.02, 0.06, t) * (1.0 - smoothstep(0.11, 0.18, t));
+      smoothstep(0.01, 0.05, t) * (1.0 - smoothstep(0.12, 0.20, t));
     state.effects.fireSuction =
       smoothstep(0.51, 0.57, t) * (1.0 - smoothstep(0.65, 0.68, t));
     state.effects.fireballPos.copy(state.fireball.position);
     state.effects.beamIntensity =
-      smoothstep(0.68, 0.70, t) * (1.0 - smoothstep(0.755, 0.77, t));
+      smoothstep(0.685, 0.705, t) * (1.0 - smoothstep(0.755, 0.77, t));
     state.effects.explosionProgress =
       t < 0.76 ? 0 : clamp01((t - 0.76) / 0.24);
 
@@ -394,7 +426,7 @@ export function createSequenceController() {
     if (t < 0.20) {
       state.effects.lightPosition.copy(EMERGE_POS).multiplyScalar(1.12);
       state.effects.lightColorHex = 0x22d8ff; // ocean cyan
-      state.effects.lightIntensity = 1.4 + state.effects.waterSpray * 3.4;
+      state.effects.lightIntensity = 1.6 + state.effects.waterSpray * 3.4;
     } else if (t < 0.45) {
       const blendIn = smoothstep(0.20, 0.25, t);
       _lightColorStart.setHex(0x22d8ff);
@@ -414,9 +446,9 @@ export function createSequenceController() {
     } else if (t < 0.90) {
       state.effects.lightColorHex = t >= 0.76 && t < 0.80 ? 0xffaa44 : 0xff6600;
       if (t < 0.76) {
-        // Midpoint along solar beam
-        state.effects.lightPosition.copy(state.effects.mouthPos).multiplyScalar(0.5);
-        state.effects.lightIntensity = 4.5 + state.effects.beamIntensity * 3.0;
+        // Follow the launched fireball hurtling into Earth
+        state.effects.lightPosition.copy(state.fireball.position);
+        state.effects.lightIntensity = 5.2 + state.effects.beamIntensity * 3.0;
       } else {
         state.effects.lightPosition.copy(_origin);
         const flashSpike = 1.0 - smoothstep(0.76, 0.82, t);
@@ -431,6 +463,10 @@ export function createSequenceController() {
     // --- Director Camera ---
     camPosCurve.sample(t, state.camera.position);
     camTargetCurve.sample(t, state.camera.target);
+
+    // Keep ocean horizon perfectly level during Act 1, then smoothly align to cosmic up
+    const toCosmicUp = smoothstep(0.16, 0.30, t);
+    state.camera.up.lerpVectors(seaUp, _worldUp, toCosmicUp).normalize();
 
     // Subtle damped impact shake during planetary detonation (t = 0.76..0.82)
     if (t >= 0.758 && t <= 0.825) {

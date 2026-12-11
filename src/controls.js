@@ -302,6 +302,8 @@ export function createCameraControls(camera, domElement) {
     return mode;
   }
 
+  const _targetUp = new THREE.Vector3(0, 1, 0);
+
   function snapToDirector(directorCamera) {
     if (!directorCamera) return;
     if (readVec3(directorCamera.position, _targetPos)) {
@@ -311,6 +313,11 @@ export function createCameraControls(camera, domElement) {
     if (readVec3(directorCamera.target, _targetLook)) {
       currentLookAt.copy(_targetLook);
       orbit.target.copy(_targetLook);
+    }
+    if (readVec3(directorCamera.up, _targetUp) && _targetUp.lengthSq() > 0.001) {
+      camera.up.copy(_targetUp).normalize();
+    } else {
+      camera.up.set(0, 1, 0);
     }
     shakeAmount = 0;
     hasSnapped = true;
@@ -366,6 +373,7 @@ export function createCameraControls(camera, domElement) {
       if (directorCamera) {
         const hasPos = readVec3(directorCamera.position, _targetPos);
         const hasTarget = readVec3(directorCamera.target, _targetLook);
+        const hasUp = readVec3(directorCamera.up, _targetUp) && _targetUp.lengthSq() > 0.001;
 
         if (!hasSnapped && hasPos && hasTarget) {
           snapToDirector(directorCamera);
@@ -374,6 +382,11 @@ export function createCameraControls(camera, domElement) {
           const dampLook = 1 - Math.exp(-5.6 * safeDt);
           if (hasPos) basePos.lerp(_targetPos, dampPos);
           if (hasTarget) currentLookAt.lerp(_targetLook, dampLook);
+          if (hasUp) {
+            camera.up.lerp(_targetUp.normalize(), dampLook).normalize();
+          } else {
+            camera.up.lerp(_worldUp, dampLook).normalize();
+          }
         }
 
         // Exponentially damped impact shake (fast attack, smooth decay)
@@ -387,7 +400,7 @@ export function createCameraControls(camera, domElement) {
           const t = elapsed || 0;
           const amp = shakeAmount * 0.85;
           camera.getWorldDirection(_forward).normalize();
-          _right.crossVectors(_forward, _worldUp);
+          _right.crossVectors(_forward, camera.up);
           if (_right.lengthSq() < 1e-6) _right.set(1, 0, 0);
           else _right.normalize();
           _camUp.crossVectors(_right, _forward).normalize();

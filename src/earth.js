@@ -630,21 +630,56 @@ const ATMO_INNER_FRAG = /* glsl */ `
 `;
 
 // ---------------------------------------------------------------------------
-// Custom Shader: Ocean Emergence Ripple Ring (curved spherical cap)
+// Custom Shader: Realistic 3D Animated Ocean Surface & Breach Foam (Act 1)
 // ---------------------------------------------------------------------------
 const RIPPLE_VERT = /* glsl */ `
+  uniform float uTime;
+  uniform float uRipple;
+
   varying vec2 vUv;
+  varying vec3 vWorldPos;
+  varying vec3 vSurfaceNormal;
+  varying float vWaveHeight;
+
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec2 p = uv * 2.0 - 1.0;
+    float r = length(p);
+
+    // Radial outward direction from Earth center
+    vec3 radialN = normalize(position);
+
+    // Multi-directional rolling 3D ocean swells
+    float w1 = sin(p.x * 26.0 + uTime * 2.4 + p.y * 8.0) * 0.14;
+    float w2 = cos(p.y * 30.0 - uTime * 2.1 + p.x * 12.0) * 0.11;
+    float w3 = sin((p.x - p.y) * 42.0 + uTime * 3.4) * 0.06;
+
+    // Expanding surge crest + central breach swell where the dragon bursts out
+    float breachWave = sin(r * 28.0 - uTime * 6.5) * 0.22 * smoothstep(0.9, 0.05, r) * uRipple;
+    float centralMound = smoothstep(0.28, 0.0, r) * 0.65 * uRipple;
+
+    float edgeDamp = smoothstep(1.0, 0.68, r);
+    float h = (w1 + w2 + w3 + breachWave + centralMound) * edgeDamp;
+    vWaveHeight = h;
+
+    vec3 displaced = position + radialN * h;
+    vec4 wp = modelMatrix * vec4(displaced, 1.0);
+    vWorldPos = wp.xyz;
+    vSurfaceNormal = normalize(mat3(modelMatrix) * radialN);
+
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 
 const RIPPLE_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uRipple;
+  uniform vec3 uSunDir;
 
   varying vec2 vUv;
+  varying vec3 vWorldPos;
+  varying vec3 vSurfaceNormal;
+  varying float vWaveHeight;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -668,30 +703,56 @@ const RIPPLE_FRAG = /* glsl */ `
     float r = length(p);
     if (r > 1.0) discard;
 
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 baseN = normalize(vSurfaceNormal);
+
+    // Perturb water normal for crisp ocean ripples & solar glitter
+    float nA = noise2(p * 24.0 + vec2(uTime * 0.75, -uTime * 0.55));
+    float nB = noise2(p * 52.0 - vec2(uTime * 1.15, uTime * 0.85));
+    float nC = noise2(p * 110.0 + vec2(uTime * 1.6, uTime * 1.2));
+
+    // Build tangent frame on sphere
+    vec3 refAxis = abs(baseN.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 T = normalize(cross(refAxis, baseN));
+    vec3 B = normalize(cross(baseN, T));
+    vec3 N = normalize(baseN + T * ((nA - 0.5) * 0.42 + (nB - 0.5) * 0.28) + B * ((nB - 0.5) * 0.42 + (nC - 0.5) * 0.22));
+
+    float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.2);
+    float sunDiff = max(0.0, dot(N, uSunDir));
+    vec3 H = normalize(uSunDir + V);
+    float sunSpec = pow(max(0.0, dot(N, H)), 96.0) * 1.85;
+    float broadSpec = pow(max(0.0, dot(N, H)), 18.0) * 0.35;
+
+    // Deep abyssal ocean color -> turquoise crest subsurface scatter -> sky reflection
+    vec3 deepWater = vec3(0.015, 0.075, 0.17);
+    vec3 midOcean = vec3(0.03, 0.20, 0.36);
+    vec3 crestTeal = vec3(0.07, 0.44, 0.56);
+    vec3 skyReflect = vec3(0.32, 0.62, 0.92);
+
+    float crestFactor = smoothstep(-0.08, 0.25, vWaveHeight);
+    vec3 waterCol = mix(deepWater, midOcean, 0.45 + 0.55 * sunDiff);
+    waterCol = mix(waterCol, crestTeal, crestFactor * 0.55);
+    waterCol = mix(waterCol, skyReflect, fresnel * 0.68);
+    waterCol += vec3(1.0, 0.94, 0.82) * (sunSpec + broadSpec);
+
+    // Churning white sea foam around dragon emergence + breaking concentric wave crests
     float angle = atan(p.y, p.x);
-    float foamNoise = noise2(vec2(angle * 4.0, r * 10.0 - uTime * 3.5)) * 0.6
-                    + noise2(vec2(angle * 9.0 + uTime, r * 18.0 - uTime * 5.0)) * 0.4;
+    float foamTex = noise2(vec2(angle * 6.0, r * 14.0 - uTime * 3.8)) * 0.55
+                  + noise2(p * 36.0 - vec2(uTime * 1.4)) * 0.45;
+    float waveRing = fract(r * 3.6 - uTime * 1.1);
+    float ringFoam = smoothstep(0.16, 0.0, abs(waveRing - 0.5)) * smoothstep(0.85, 0.12, r) * foamTex;
+    float coreChurn = smoothstep(0.32, 0.04, r) * (0.55 + 0.65 * foamTex);
+    float whitecaps = smoothstep(0.68, 0.88, nB * 0.6 + crestFactor * 0.55) * 0.32;
 
-    // Expanding concentric wave rings
-    float wave1 = fract(r * 2.4 - uTime * 1.15);
-    float ring1 = smoothstep(0.18, 0.0, abs(wave1 - 0.5)) * smoothstep(1.0, 0.2, r);
+    float foam = clamp((coreChurn * 1.25 + ringFoam * 1.1) * uRipple + whitecaps, 0.0, 1.0);
+    vec3 foamCol = mix(vec3(0.62, 0.92, 1.0), vec3(0.96, 0.99, 1.0), foam);
+    vec3 finalCol = mix(waterCol, foamCol, foam);
 
-    // Leading primary shock ring scaled by uRipple
-    float leadR = mix(0.12, 0.88, uRipple);
-    float leadRing = smoothstep(0.14, 0.0, abs(r - leadR));
+    // Smooth blend into Earth's ocean at horizon edge of the 3D ocean cap
+    float edgeFade = smoothstep(1.0, 0.62, r);
+    float alpha = edgeFade * clamp(0.88 + foam * 0.12, 0.0, 1.0);
 
-    // Inner churning foam core
-    float coreFoam = smoothstep(0.45, 0.06, r) * (0.55 + 0.45 * foamNoise);
-
-    float intensity = (ring1 * (0.55 + 0.55 * foamNoise) + leadRing * 1.15 + coreFoam * 0.9) * uRipple;
-    float edgeFade = smoothstep(1.0, 0.72, r);
-    intensity *= edgeFade;
-
-    vec3 cyanFoam = vec3(0.28, 0.86, 1.0);
-    vec3 whiteFoam = vec3(0.92, 0.98, 1.0);
-    vec3 col = mix(cyanFoam, whiteFoam, clamp(leadRing + coreFoam * 0.7, 0.0, 1.0));
-
-    gl_FragColor = vec4(col * intensity, clamp(intensity, 0.0, 1.0));
+    gl_FragColor = vec4(finalCol, alpha);
   }
 `;
 
@@ -932,23 +993,24 @@ export function createEarth() {
   atmoInnerMesh.name = 'EarthAtmosphereInner';
   group.add(atmoInnerMesh);
 
-  // 6. Ocean Emergence Ripple Ring (curved cap hugging ocean at EMERGE_DIR)
-  const rippleGeom = createSphericalRippleGeometry(EARTH_RADIUS + 0.09, 0.34, 20, 44);
+  // 6. Localized 3D Animated Ocean Surface & Emergence Foam Cap (Act 1 sea-level realism)
+  const rippleGeom = createSphericalRippleGeometry(EARTH_RADIUS + 0.04, 0.62, 36, 64);
   const rippleMat = new THREE.ShaderMaterial({
     vertexShader: RIPPLE_VERT,
     fragmentShader: RIPPLE_FRAG,
     uniforms: {
       uTime: { value: 0 },
       uRipple: { value: 0 },
+      uSunDir: { value: SUN_DIR.clone() },
     },
     transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    depthWrite: true,
+    side: THREE.FrontSide,
   });
   const rippleMesh = new THREE.Mesh(rippleGeom, rippleMat);
-  rippleMesh.name = 'OceanEmergeRipple';
-  rippleMesh.visible = false;
+  rippleMesh.name = 'OceanSurfaceCap';
+  rippleMesh.visible = true;
   group.add(rippleMesh);
 
   // Pre-allocated scratch colors for zero-allocation update()
@@ -999,8 +1061,8 @@ export function createEarth() {
       towerMat.emissiveIntensity = 1.9 + burnProgress * 0.8;
     }
 
-    // Ocean emergence foaming ripple ring
-    rippleMesh.visible = emergeRipple > 0.002;
+    // 3D wavy ocean surface stays visible during Acts 1-2 and fades out before planetary burn
+    rippleMesh.visible = burnProgress < 0.35;
     if (rippleMesh.visible) {
       rippleMat.uniforms.uTime.value = elapsed;
       rippleMat.uniforms.uRipple.value = emergeRipple;
