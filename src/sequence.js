@@ -179,10 +179,10 @@ export function createSequenceController() {
   //    Act 1 sits RIGHT ABOVE THE 3D OCEAN WAVES so the sea fills the frame!
   // =========================================================================
   const camPosCurve = createKeyedCurve([
-    // Act 1: Sea-level cinematic ocean horizon shot (altitude 1.3..3.4 over waves!)
-    { u: 0.00, p: seaPoint(5.2, -5.8, 1.35) },
-    { u: 0.08, p: seaPoint(6.8, -5.2, 2.25) },
-    { u: 0.15, p: seaPoint(9.2, -4.2, 3.6) },
+    // Act 1: Looking slightly down across the rolling 3D ocean waves at the dragon breach!
+    { u: 0.00, p: seaPoint(3.6, -4.2, 2.4) },
+    { u: 0.08, p: seaPoint(5.0, -4.4, 3.2) },
+    { u: 0.15, p: seaPoint(7.4, -3.6, 4.4) },
     // Act 2: Low-altitude chase flying closely over Earth's glowing 3D cities
     { u: 0.22, p: new THREE.Vector3(19.2, 13.8, 16.4) },
     { u: 0.29, p: new THREE.Vector3(27.5, 9.2, -14.2) },
@@ -202,10 +202,10 @@ export function createSequenceController() {
   ]);
 
   const camTargetCurve = createKeyedCurve([
-    // Act 1: Looking slightly upward across the ocean waves at the rising dragon
-    { u: 0.00, p: seaPoint(0.0, 0.0, 1.4) },
-    { u: 0.08, p: seaPoint(0.6, 0.4, 3.6) },
-    { u: 0.15, p: seaPoint(2.8, 1.0, 4.6) },
+    // Act 1: Aimed right at the foaming sea breach so ocean waves fill the lower half of the frame
+    { u: 0.00, p: seaPoint(0.0, 0.0, 0.35) },
+    { u: 0.08, p: seaPoint(0.5, 0.3, 1.8) },
+    { u: 0.15, p: seaPoint(2.6, 0.9, 3.0) },
     // Act 2: Framing dragon + illuminated 3D skyscrapers on Earth's horizon
     { u: 0.22, p: new THREE.Vector3(11.6, 10.2, 10.6) },
     { u: 0.29, p: new THREE.Vector3(16.2, 3.6, -9.6) },

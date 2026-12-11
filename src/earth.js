@@ -994,7 +994,7 @@ export function createEarth() {
   group.add(atmoInnerMesh);
 
   // 6. Localized 3D Animated Ocean Surface & Emergence Foam Cap (Act 1 sea-level realism)
-  const rippleGeom = createSphericalRippleGeometry(EARTH_RADIUS + 0.04, 0.62, 36, 64);
+  const rippleGeom = createSphericalRippleGeometry(EARTH_RADIUS + 0.07, 0.62, 36, 64);
   const rippleMat = new THREE.ShaderMaterial({
     vertexShader: RIPPLE_VERT,
     fragmentShader: RIPPLE_FRAG,
@@ -1061,8 +1061,8 @@ export function createEarth() {
       towerMat.emissiveIntensity = 1.9 + burnProgress * 0.8;
     }
 
-    // 3D wavy ocean surface stays visible during Acts 1-2 and fades out before planetary burn
-    rippleMesh.visible = burnProgress < 0.35;
+    // 3D wavy ocean surface active during ocean emergence (Act 1) so zero z-fighting in space acts
+    rippleMesh.visible = emergeRipple > 0.005 && burnProgress < 0.01;
     if (rippleMesh.visible) {
       rippleMat.uniforms.uTime.value = elapsed;
       rippleMat.uniforms.uRipple.value = emergeRipple;
